@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>specd — acceptance heatmap</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0e1116; --panel: #171c24; --line: #262d38; --text: #dbe2ec;
+    --muted: #7d8896; --accent: #5ac8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 14px;
+    padding: 14px 22px; border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .3px; }
+  header .sub { color: var(--muted); font-size: 12.5px; }
+  #conn { margin-left: auto; font-size: 12px; color: var(--muted); }
+  #conn.ok::before { content: "● "; color: #4cd964; }
+  #conn.bad::before { content: "● "; color: #ff453a; }
+  main {
+    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 18px; padding: 18px 22px; max-width: 1280px; margin: 0 auto;
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px 18px; min-width: 0;
+  }
+  .panel h2 { font-size: 13px; margin: 0 0 12px; color: var(--muted);
+              text-transform: uppercase; letter-spacing: .8px; }
+  .hm-wrap { overflow-x: auto; }
+  table.heatmap { border-collapse: separate; border-spacing: 4px; width: 100%; }
+  table.heatmap th {
+    font-size: 11.5px; color: var(--muted); font-weight: 500; padding: 2px 6px;
+  }
+  table.heatmap th.rowh { text-align: right; white-space: nowrap; }
+  td.cell {
+    min-width: 68px; height: 44px; border-radius: 6px; text-align: center;
+    font-variant-numeric: tabular-nums; font-size: 12.5px; cursor: default;
+    transition: background-color .35s ease; background: #1d232d; color: #55606e;
+  }
+  td.cell .n { display: block; font-size: 10px; opacity: .75; }
+  td.cell.flash { outline: 2px solid rgba(255,255,255,.55); outline-offset: -2px; }
+  #feed { max-height: 300px; overflow-y: auto; font-family: ui-monospace, monospace;
+          font-size: 11.8px; }
+  #feed div { padding: 2px 0; border-bottom: 1px solid #1c222c; color: var(--muted); }
+  #feed b { color: var(--text); font-weight: 600; }
+  #totals { display: flex; gap: 26px; margin-bottom: 14px; }
+  #totals .stat b { display: block; font-size: 21px; }
+  #totals .stat span { color: var(--muted); font-size: 12px; }
+  form { display: grid; gap: 8px; }
+  textarea, select, input {
+    background: #10151c; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; font: inherit; width: 100%;
+  }
+  textarea { resize: vertical; min-height: 64px; }
+  .row { display: flex; gap: 8px; }
+  button {
+    background: var(--accent); color: #06222e; border: 0; border-radius: 6px;
+    padding: 9px 16px; font-weight: 600; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: wait; }
+  #out { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted);
+         white-space: pre-wrap; max-height: 160px; overflow-y: auto; margin-top: 8px; }
+  .legend { display: flex; align-items: center; gap: 8px; margin-top: 10px;
+            font-size: 11px; color: var(--muted); }
+  .legend .bar { flex: 1; height: 8px; border-radius: 4px; max-width: 220px;
+    background: linear-gradient(90deg, #83324a, #8a6b2f, #2f8a56); }
+</style>
+</head>
+<body>
+<header>
+  <h1>specd</h1>
+  <span class="sub">speculative decoding · live acceptance-rate heatmap (EMA, drafts × domains)</span>
+  <span id="conn" class="bad">connecting…</span>
+</header>
+<main>
+  <section class="panel" style="grid-column: 1 / -1;">
+    <div id="totals">
+      <div class="stat"><b id="t-req">0</b><span>requests</span></div>
+      <div class="stat"><b id="t-tok">0</b><span>tokens generated</span></div>
+      <div class="stat"><b id="t-steps">0</b><span>verify steps seen</span></div>
+    </div>
+    <h2>Acceptance heatmap</h2>
+    <div class="hm-wrap"><table class="heatmap" id="hm"></table></div>
+    <div class="legend"><span>0.0</span><div class="bar"></div><span>1.0 acceptance (EMA)</span></div>
+  </section>
+  <section class="panel">
+    <h2>Send a prompt</h2>
+    <form id="gen">
+      <textarea id="prompt" placeholder="Prompt… (try code, math, or chat phrasing — the domain classifier routes it)">def quicksort(arr): return</textarea>
+      <div class="row">
+        <select id="draft"><option value="auto">draft: auto (scheduler)</option></select>
+        <input id="maxtok" type="number" value="96" min="1" max="1024" title="max new tokens">
+      </div>
+      <div class="row">
+        <button type="submit" id="go">Generate</button>
+      </div>
+    </form>
+    <div id="out"></div>
+  </section>
+  <section class="panel">
+    <h2>Live step feed</h2>
+    <div id="feed"></div>
+  </section>
+</main>
+<script>
+const DOMAINS = ["code","math","science","multilingual","chat","general"];
+let drafts = [];
+const cells = {};      // draft -> domain -> {ema, steps}
+let stepCount = 0;
+
+const $ = id => document.getElementById(id);
+
+function color(ema) {
+  if (ema == null) return "#1d232d";
+  // red -> amber -> green through HSL
+  const h = 8 + ema * 130, s = 48, l = 30 + ema * 12;
+  return `hsl(${h} ${s}% ${l}%)`;
+}
+
+function renderTable() {
+  const hm = $("hm");
+  let html = "<tr><th></th>" + DOMAINS.map(d => `<th>${d}</th>`).join("") + "</tr>";
+  for (const dr of drafts) {
+    html += `<tr><th class="rowh">${dr}</th>` + DOMAINS.map(dom =>
+      `<td class="cell" id="c-${dr}-${dom}"><span class="v">–</span><span class="n"></span></td>`
+    ).join("") + "</tr>";
+  }
+  hm.innerHTML = html;
+  for (const dr of drafts) for (const dom of DOMAINS) paint(dr, dom, false);
+}
+
+function paint(draft, domain, flash) {
+  const el = $(`c-${draft}-${domain}`);
+  if (!el) return;
+  const c = (cells[draft] || {})[domain];
+  el.style.backgroundColor = color(c ? c.ema : null);
+  el.style.color = c ? "#f2f6fa" : "#55606e";
+  el.querySelector(".v").textContent = c && c.ema != null ? c.ema.toFixed(2) : "–";
+  el.querySelector(".n").textContent = c ? `${c.steps} steps` : "";
+  if (flash) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 350); }
+}
+
+function feed(line) {
+  const f = $("feed");
+  const div = document.createElement("div");
+  div.innerHTML = line;
+  f.prepend(div);
+  while (f.childElementCount > 120) f.lastChild.remove();
+}
+
+function ensureDraft(name) {
+  if (!drafts.includes(name)) { drafts.push(name); renderTable(); refreshDraftSelect(); }
+}
+
+function refreshDraftSelect() {
+  const sel = $("draft");
+  const cur = sel.value;
+  sel.innerHTML = '<option value="auto">draft: auto (scheduler)</option>' +
+    '<option value="off">draft: off (target-only)</option>' +
+    drafts.map(d => `<option value="${d}">${d}</option>`).join("");
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+
+function connect() {
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/telemetry");
+  ws.onopen = () => { $("conn").className = "ok"; $("conn").textContent = "live"; };
+  ws.onclose = () => {
+    $("conn").className = "bad"; $("conn").textContent = "reconnecting…";
+    setTimeout(connect, 1200);
+  };
+  ws.onmessage = (m) => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "snapshot") {
+      drafts = ev.drafts || [];
+      $("t-req").textContent = ev.total_requests;
+      $("t-tok").textContent = ev.total_generated_tokens;
+      for (const [dr, doms] of Object.entries(ev.heatmap || {})) {
+        ensureDraft(dr);
+        cells[dr] = cells[dr] || {};
+        for (const [dom, c] of Object.entries(doms)) {
+          cells[dr][dom] = { ema: c.ema_acceptance, steps: c.steps };
+          stepCount += c.steps;
+        }
+      }
+      $("t-steps").textContent = stepCount;
+      renderTable(); refreshDraftSelect();
+    } else if (ev.type === "step") {
+      ensureDraft(ev.draft);
+      cells[ev.draft] = cells[ev.draft] || {};
+      const c = cells[ev.draft][ev.domain] || { ema: null, steps: 0 };
+      c.ema = ev.ema_acceptance; c.steps += 1;
+      cells[ev.draft][ev.domain] = c;
+      stepCount += 1;
+      $("t-steps").textContent = stepCount;
+      paint(ev.draft, ev.domain, true);
+      feed(`<b>${ev.draft}</b> · ${ev.domain} · accepted <b>${ev.accepted}/${ev.proposed}</b> · ema ${ev.ema_acceptance}`);
+    } else if (ev.type === "request_start") {
+      $("t-req").textContent = parseInt($("t-req").textContent) + 1;
+      feed(`▶ ${ev.request_id} · ${ev.domain} · draft=<b>${ev.draft}</b>`);
+    } else if (ev.type === "request_end") {
+      if (ev.generated_tokens) $("t-tok").textContent = parseInt($("t-tok").textContent) + ev.generated_tokens;
+      const ar = ev.acceptance_rate != null ? ev.acceptance_rate.toFixed(2) : "–";
+      feed(`■ ${ev.request_id} · ${ev.status} · ${ev.generated_tokens} tok · acc ${ar} · ${ev.tokens_per_s ?? "–"} tok/s`);
+    }
+  };
+}
+connect();
+
+$("gen").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("go"); btn.disabled = true;
+  $("out").textContent = "";
+  try {
+    const res = await fetch("/v1/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: $("prompt").value,
+        draft: $("draft").value,
+        max_new_tokens: parseInt($("maxtok").value) || 96,
+        stream: false,
+      }),
+    });
+    const data = await res.json();
+    $("out").textContent = res.ok
+      ? `[${data.domain} → ${data.draft}] acc=${(data.stats.acceptance_rate ?? 0).toFixed(2)} ` +
+        `${data.stats.tokens_per_s ?? "?"} tok/s\n${data.text}`
+      : JSON.stringify(data);
+  } catch (err) {
+    $("out").textContent = String(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
