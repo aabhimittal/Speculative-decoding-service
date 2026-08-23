@@ -7,7 +7,8 @@
 <style>
   :root {
     --bg: #0e1116; --panel: #171c24; --line: #262d38; --text: #dbe2ec;
-    --muted: #7d8896; --accent: #5ac8fa;
+    --muted: #7d8896; --accent: #5ac8fa; --ok: #4cd964; --warn: #ffcc00;
+    --bad: #ff453a;
   }
   * { box-sizing: border-box; }
   body {
@@ -15,22 +16,23 @@
     font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   header {
-    display: flex; align-items: baseline; gap: 14px;
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
     padding: 14px 22px; border-bottom: 1px solid var(--line);
   }
   header h1 { font-size: 17px; margin: 0; letter-spacing: .3px; }
   header .sub { color: var(--muted); font-size: 12.5px; }
   #conn { margin-left: auto; font-size: 12px; color: var(--muted); }
-  #conn.ok::before { content: "● "; color: #4cd964; }
-  #conn.bad::before { content: "● "; color: #ff453a; }
+  #conn.ok::before { content: "● "; color: var(--ok); }
+  #conn.bad::before { content: "● "; color: var(--bad); }
   main {
     display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: 18px; padding: 18px 22px; max-width: 1280px; margin: 0 auto;
+    gap: 18px; padding: 18px 22px; max-width: 1320px; margin: 0 auto;
   }
   .panel {
     background: var(--panel); border: 1px solid var(--line);
     border-radius: 10px; padding: 16px 18px; min-width: 0;
   }
+  .wide { grid-column: 1 / -1; }
   .panel h2 { font-size: 13px; margin: 0 0 12px; color: var(--muted);
               text-transform: uppercase; letter-spacing: .8px; }
   .hm-wrap { overflow-x: auto; }
@@ -40,25 +42,25 @@
   }
   table.heatmap th.rowh { text-align: right; white-space: nowrap; }
   td.cell {
-    min-width: 68px; height: 44px; border-radius: 6px; text-align: center;
+    min-width: 68px; height: 46px; border-radius: 6px; text-align: center;
     font-variant-numeric: tabular-nums; font-size: 12.5px; cursor: default;
     transition: background-color .35s ease; background: #1d232d; color: #55606e;
   }
   td.cell .n { display: block; font-size: 10px; opacity: .75; }
   td.cell.flash { outline: 2px solid rgba(255,255,255,.55); outline-offset: -2px; }
-  #feed { max-height: 300px; overflow-y: auto; font-family: ui-monospace, monospace;
+  #feed { max-height: 280px; overflow-y: auto; font-family: ui-monospace, monospace;
           font-size: 11.8px; }
   #feed div { padding: 2px 0; border-bottom: 1px solid #1c222c; color: var(--muted); }
   #feed b { color: var(--text); font-weight: 600; }
-  #totals { display: flex; gap: 26px; margin-bottom: 14px; }
-  #totals .stat b { display: block; font-size: 21px; }
+  #totals { display: flex; gap: 26px; margin-bottom: 14px; flex-wrap: wrap; }
+  #totals .stat b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; }
   #totals .stat span { color: var(--muted); font-size: 12px; }
   form { display: grid; gap: 8px; }
   textarea, select, input {
     background: #10151c; color: var(--text); border: 1px solid var(--line);
     border-radius: 6px; padding: 8px 10px; font: inherit; width: 100%;
   }
-  textarea { resize: vertical; min-height: 64px; }
+  textarea { resize: vertical; min-height: 60px; }
   .row { display: flex; gap: 8px; }
   button {
     background: var(--accent); color: #06222e; border: 0; border-radius: 6px;
@@ -66,45 +68,81 @@
   }
   button:disabled { opacity: .5; cursor: wait; }
   #out { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted);
-         white-space: pre-wrap; max-height: 160px; overflow-y: auto; margin-top: 8px; }
+         white-space: pre-wrap; max-height: 150px; overflow-y: auto; margin-top: 8px; }
   .legend { display: flex; align-items: center; gap: 8px; margin-top: 10px;
             font-size: 11px; color: var(--muted); }
   .legend .bar { flex: 1; height: 8px; border-radius: 4px; max-width: 220px;
     background: linear-gradient(90deg, #83324a, #8a6b2f, #2f8a56); }
+  table.drafts { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.drafts th { text-align: left; color: var(--muted); font-weight: 500;
+                    font-size: 11px; text-transform: uppercase; padding: 4px 6px; }
+  table.drafts td { padding: 5px 6px; border-top: 1px solid #1c222c;
+                    font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px;
+          font-size: 11px; font-weight: 600; }
+  .pill.closed { background: #143723; color: var(--ok); }
+  .pill.half_open { background: #3a3113; color: var(--warn); }
+  .pill.open { background: #3d1a17; color: var(--bad); }
+  .meter { height: 7px; border-radius: 4px; background: #10151c; overflow: hidden;
+           border: 1px solid var(--line); }
+  .meter > div { height: 100%; background: var(--accent); transition: width .4s ease; }
+  .kvline { display: flex; justify-content: space-between; font-size: 11.5px;
+            color: var(--muted); margin-top: 6px; }
 </style>
 </head>
 <body>
 <header>
   <h1>specd</h1>
-  <span class="sub">speculative decoding · live acceptance-rate heatmap (EMA, drafts × domains)</span>
+  <span class="sub">speculative decoding · swappable drafts · live acceptance-rate heatmap</span>
   <span id="conn" class="bad">connecting…</span>
 </header>
 <main>
-  <section class="panel" style="grid-column: 1 / -1;">
+  <section class="panel wide">
     <div id="totals">
       <div class="stat"><b id="t-req">0</b><span>requests</span></div>
       <div class="stat"><b id="t-tok">0</b><span>tokens generated</span></div>
-      <div class="stat"><b id="t-steps">0</b><span>verify steps seen</span></div>
+      <div class="stat"><b id="t-steps">0</b><span>verify steps</span></div>
+      <div class="stat"><b id="t-chain">0</b><span>chain steps</span></div>
+      <div class="stat"><b id="t-tree">0</b><span>tree steps</span></div>
+      <div class="stat"><b id="t-preempt">0</b><span>preemptions</span></div>
     </div>
-    <h2>Acceptance heatmap</h2>
+    <h2>Acceptance heatmap — drafts × prompt domains (EMA)</h2>
     <div class="hm-wrap"><table class="heatmap" id="hm"></table></div>
-    <div class="legend"><span>0.0</span><div class="bar"></div><span>1.0 acceptance (EMA)</span></div>
+    <div class="legend"><span>0.0</span><div class="bar"></div><span>1.0 acceptance</span></div>
   </section>
+
   <section class="panel">
     <h2>Send a prompt</h2>
     <form id="gen">
-      <textarea id="prompt" placeholder="Prompt… (try code, math, or chat phrasing — the domain classifier routes it)">def quicksort(arr): return</textarea>
+      <textarea id="prompt" placeholder="Prompt…">def quicksort(arr): return</textarea>
       <div class="row">
         <select id="draft"><option value="auto">draft: auto (scheduler)</option></select>
-        <input id="maxtok" type="number" value="96" min="1" max="1024" title="max new tokens">
+        <select id="mode">
+          <option value="chain">chain</option>
+          <option value="tree">tree</option>
+        </select>
       </div>
       <div class="row">
+        <input id="maxtok" type="number" value="96" min="1" max="1024" title="max new tokens">
+        <input id="priority" type="number" value="0" min="0" max="9" title="priority">
         <button type="submit" id="go">Generate</button>
       </div>
     </form>
     <div id="out"></div>
   </section>
+
   <section class="panel">
+    <h2>Draft pool</h2>
+    <table class="drafts">
+      <thead><tr><th>draft</th><th>breaker</th><th>cost</th><th>γ</th><th>α</th></tr></thead>
+      <tbody id="pool"></tbody>
+    </table>
+    <h2 style="margin-top:16px">KV budget</h2>
+    <div class="meter"><div id="kvbar" style="width:0%"></div></div>
+    <div class="kvline"><span id="kvtext">–</span><span id="kvshare"></span></div>
+  </section>
+
+  <section class="panel wide">
     <h2>Live step feed</h2>
     <div id="feed"></div>
   </section>
@@ -112,32 +150,31 @@
 <script>
 const DOMAINS = ["code","math","science","multilingual","chat","general"];
 let drafts = [];
-const cells = {};      // draft -> domain -> {ema, steps}
-let stepCount = 0;
+const cells = {};
+let stepCount = 0, chainSteps = 0, treeSteps = 0;
 
 const $ = id => document.getElementById(id);
+const num = id => parseInt($(id).textContent) || 0;
 
 function color(ema) {
   if (ema == null) return "#1d232d";
-  // red -> amber -> green through HSL
   const h = 8 + ema * 130, s = 48, l = 30 + ema * 12;
   return `hsl(${h} ${s}% ${l}%)`;
 }
 
 function renderTable() {
-  const hm = $("hm");
   let html = "<tr><th></th>" + DOMAINS.map(d => `<th>${d}</th>`).join("") + "</tr>";
   for (const dr of drafts) {
     html += `<tr><th class="rowh">${dr}</th>` + DOMAINS.map(dom =>
-      `<td class="cell" id="c-${dr}-${dom}"><span class="v">–</span><span class="n"></span></td>`
+      `<td class="cell" id="c-${CSS.escape(dr)}-${dom}"><span class="v">–</span><span class="n"></span></td>`
     ).join("") + "</tr>";
   }
-  hm.innerHTML = html;
+  $("hm").innerHTML = html;
   for (const dr of drafts) for (const dom of DOMAINS) paint(dr, dom, false);
 }
 
 function paint(draft, domain, flash) {
-  const el = $(`c-${draft}-${domain}`);
+  const el = document.getElementById(`c-${CSS.escape(draft)}-${domain}`);
   if (!el) return;
   const c = (cells[draft] || {})[domain];
   el.style.backgroundColor = color(c ? c.ema : null);
@@ -160,16 +197,47 @@ function ensureDraft(name) {
 }
 
 function refreshDraftSelect() {
-  const sel = $("draft");
-  const cur = sel.value;
+  const sel = $("draft"), cur = sel.value;
   sel.innerHTML = '<option value="auto">draft: auto (scheduler)</option>' +
     '<option value="off">draft: off (target-only)</option>' +
     drafts.map(d => `<option value="${d}">${d}</option>`).join("");
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
 
+// Poll the control-plane endpoints; the WebSocket carries the hot path only.
+async function refreshPanels() {
+  try {
+    const [pool, adaptive, kv] = await Promise.all([
+      fetch("/v1/drafts").then(r => r.json()),
+      fetch("/v1/adaptive").then(r => r.json()),
+      fetch("/v1/kv").then(r => r.json()),
+    ]);
+    const gamma = adaptive.gamma || {};
+    $("pool").innerHTML = pool.drafts.map(d => {
+      ensureDraft(d.name);
+      const entries = Object.values(gamma[d.name] || {});
+      const g = entries.length ? Math.max(...entries.map(e => e.gamma)) : "–";
+      const a = entries.length
+        ? (entries.reduce((s, e) => s + e.alpha, 0) / entries.length).toFixed(2) : "–";
+      const st = (d.health && d.health.state) || "closed";
+      return `<tr><td>${d.name}</td>` +
+             `<td><span class="pill ${st}">${st.replace("_", "-")}</span></td>` +
+             `<td>${d.cost}</td><td>${g}</td><td>${a}</td></tr>`;
+    }).join("");
+
+    const pct = kv.total_blocks ? (100 * kv.used_blocks / kv.total_blocks) : 0;
+    $("kvbar").style.width = Math.min(pct, 100).toFixed(1) + "%";
+    $("kvtext").textContent =
+      `${kv.used_blocks} / ${kv.total_blocks} blocks · ${kv.sequences} live`;
+    $("kvshare").textContent =
+      `${kv.shared_blocks_saved} shared · ${kv.preemptions} preempted`;
+    $("t-preempt").textContent = kv.preemptions;
+  } catch (e) { /* control plane is best-effort; the feed keeps running */ }
+}
+
 function connect() {
-  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/telemetry");
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://")
+    + location.host + "/ws/telemetry");
   ws.onopen = () => { $("conn").className = "ok"; $("conn").textContent = "live"; };
   ws.onclose = () => {
     $("conn").className = "bad"; $("conn").textContent = "reconnecting…";
@@ -181,6 +249,9 @@ function connect() {
       drafts = ev.drafts || [];
       $("t-req").textContent = ev.total_requests;
       $("t-tok").textContent = ev.total_generated_tokens;
+      chainSteps = (ev.steps_by_mode || {}).chain || 0;
+      treeSteps = (ev.steps_by_mode || {}).tree || 0;
+      stepCount = 0;
       for (const [dr, doms] of Object.entries(ev.heatmap || {})) {
         ensureDraft(dr);
         cells[dr] = cells[dr] || {};
@@ -190,6 +261,8 @@ function connect() {
         }
       }
       $("t-steps").textContent = stepCount;
+      $("t-chain").textContent = chainSteps;
+      $("t-tree").textContent = treeSteps;
       renderTable(); refreshDraftSelect();
     } else if (ev.type === "step") {
       ensureDraft(ev.draft);
@@ -197,21 +270,30 @@ function connect() {
       const c = cells[ev.draft][ev.domain] || { ema: null, steps: 0 };
       c.ema = ev.ema_acceptance; c.steps += 1;
       cells[ev.draft][ev.domain] = c;
-      stepCount += 1;
-      $("t-steps").textContent = stepCount;
+      $("t-steps").textContent = ++stepCount;
+      if (ev.mode === "tree") $("t-tree").textContent = ++treeSteps;
+      else $("t-chain").textContent = ++chainSteps;
       paint(ev.draft, ev.domain, true);
-      feed(`<b>${ev.draft}</b> · ${ev.domain} · accepted <b>${ev.accepted}/${ev.proposed}</b> · ema ${ev.ema_acceptance}`);
+      const shape = ev.mode === "tree" ? ` · tree ${ev.nodes} nodes` : "";
+      feed(`<b>${ev.draft}</b> · ${ev.domain} · accepted <b>${ev.accepted}/${ev.proposed}</b>`
+           + `${shape} · ema ${ev.ema_acceptance}`);
     } else if (ev.type === "request_start") {
-      $("t-req").textContent = parseInt($("t-req").textContent) + 1;
-      feed(`▶ ${ev.request_id} · ${ev.domain} · draft=<b>${ev.draft}</b>`);
+      $("t-req").textContent = num("t-req") + 1;
+      feed(`▶ ${ev.request_id} · ${ev.domain} · draft=<b>${ev.draft}</b> · ${ev.mode}`);
+    } else if (ev.type === "request_preempted") {
+      feed(`⏸ ${ev.request_id} preempted at ${ev.generated_tokens} tokens (KV pressure)`);
     } else if (ev.type === "request_end") {
-      if (ev.generated_tokens) $("t-tok").textContent = parseInt($("t-tok").textContent) + ev.generated_tokens;
+      if (ev.generated_tokens) $("t-tok").textContent = num("t-tok") + ev.generated_tokens;
       const ar = ev.acceptance_rate != null ? ev.acceptance_rate.toFixed(2) : "–";
-      feed(`■ ${ev.request_id} · ${ev.status} · ${ev.generated_tokens} tok · acc ${ar} · ${ev.tokens_per_s ?? "–"} tok/s`);
+      const sp = ev.estimated_speedup != null ? `${ev.estimated_speedup}x` : "–";
+      feed(`■ ${ev.request_id} · ${ev.status} · ${ev.generated_tokens} tok · `
+           + `acc ${ar} · ${sp} · ${ev.tokens_per_s ?? "–"} tok/s`);
     }
   };
 }
 connect();
+refreshPanels();
+setInterval(refreshPanels, 2000);
 
 $("gen").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -223,15 +305,20 @@ $("gen").addEventListener("submit", async (e) => {
       body: JSON.stringify({
         prompt: $("prompt").value,
         draft: $("draft").value,
+        mode: $("mode").value,
+        priority: parseInt($("priority").value) || 0,
         max_new_tokens: parseInt($("maxtok").value) || 96,
         stream: false,
       }),
     });
     const data = await res.json();
     $("out").textContent = res.ok
-      ? `[${data.domain} → ${data.draft}] acc=${(data.stats.acceptance_rate ?? 0).toFixed(2)} ` +
-        `${data.stats.tokens_per_s ?? "?"} tok/s\n${data.text}`
+      ? `[${data.domain} → ${data.draft} · ${data.mode}] `
+        + `acc=${(data.stats.acceptance_rate ?? 0).toFixed(2)} `
+        + `${data.stats.estimated_speedup ?? "?"}x ${data.stats.tokens_per_s ?? "?"} tok/s\n`
+        + data.text
       : JSON.stringify(data);
+    refreshPanels();
   } catch (err) {
     $("out").textContent = String(err);
   } finally {

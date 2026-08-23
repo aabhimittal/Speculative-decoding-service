@@ -43,18 +43,24 @@ PROMPTS = {
 }
 
 
-async def one(client: httpx.AsyncClient, url: str, draft: str, rng: random.Random):
+async def one(client: httpx.AsyncClient, url: str, draft: str, mode: str,
+              rng: random.Random):
     domain = rng.choice(list(PROMPTS))
     prompt = rng.choice(PROMPTS[domain])
+    chosen_mode = mode if mode != "mixed" else rng.choice(["chain", "chain", "tree"])
     r = await client.post(f"{url}/v1/generate", json={
         "prompt": prompt, "draft": draft, "stream": False,
+        "mode": chosen_mode, "priority": rng.choice([0, 0, 0, 1, 5]),
         "max_new_tokens": rng.randint(24, 96),
     }, timeout=120)
     r.raise_for_status()
     s = r.json()
-    print(f"{s['domain']:>12} -> {s['draft']:<18} "
-          f"acc={s['stats']['acceptance_rate']:.2f} "
-          f"{s['stats']['generated_tokens']} tok")
+    acc = s["stats"]["acceptance_rate"]
+    print(f"{s['domain']:>12} -> {s['draft']:<18} {s['mode']:<6} "
+          f"acc={acc:.2f} " if acc is not None else
+          f"{s['domain']:>12} -> {s['draft']:<18} {s['mode']:<6} acc=  n/a ",
+          end="")
+    print(f"{s['stats']['estimated_speedup']}x {s['stats']['generated_tokens']} tok")
 
 
 async def main() -> None:
@@ -63,6 +69,8 @@ async def main() -> None:
     ap.add_argument("--requests", type=int, default=40)
     ap.add_argument("--concurrency", type=int, default=8)
     ap.add_argument("--draft", default="auto")
+    ap.add_argument("--mode", default="mixed",
+                    choices=["chain", "tree", "mixed"])
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -72,7 +80,7 @@ async def main() -> None:
     async with httpx.AsyncClient() as client:
         async def bounded():
             async with sem:
-                await one(client, args.url, args.draft, rng)
+                await one(client, args.url, args.draft, args.mode, rng)
         await asyncio.gather(*[bounded() for _ in range(args.requests)])
 
 
