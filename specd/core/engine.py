@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import heapq
 import itertools
 import logging
@@ -444,7 +445,10 @@ class Engine:
         if not hasattr(seq, "_rng"):
             seed = seq.params.seed
             if seed is None:
-                seed = abs(hash(seq.request_id)) % (2**32)
+                # derived from the request id rather than hash(), whose string
+                # seeding is randomized per process
+                digest = hashlib.blake2b(seq.request_id.encode(), digest_size=4)
+                seed = int.from_bytes(digest.digest(), "big")
             seq._rng = np.random.default_rng(seed)
         return seq._rng
 

@@ -129,9 +129,12 @@ async def test_output_distribution_invariant_to_speculation_settings():
     await eng.start()
     trials = 1500
 
-    async def collect(label, **params):
+    # Seed ranges must be disjoint AND fixed: two configurations that share
+    # seeds produce near-identical samples, which would collapse the measured
+    # noise floor and make any real deviation look enormous by comparison.
+    # (Deriving them from hash() also breaks under PYTHONHASHSEED randomization.)
+    async def collect(base, **params):
         counts = np.zeros(eng.backend.vocab_size)
-        base = abs(hash(label)) % 10_000
         for chunk in range(0, trials, 250):
             seqs = [await eng.submit(GenParams(
                 prompt="distribution invariance probe", max_new_tokens=1,
@@ -145,15 +148,18 @@ async def test_output_distribution_invariant_to_speculation_settings():
         return 0.5 * float(np.abs(a - b).sum())
 
     try:
-        ref_a = await collect("ref-a", draft="off")
-        ref_b = await collect("ref-b", draft="off")
-        chain = await collect("chain", draft="draft-tiny-68m", gamma=6)
-        tree = await collect("tree", draft="draft-tiny-68m",
+        ref_a = await collect(1_000_000, draft="off")
+        ref_b = await collect(2_000_000, draft="off")
+        chain = await collect(3_000_000, draft="draft-tiny-68m", gamma=6)
+        tree = await collect(4_000_000, draft="draft-tiny-68m",
                              mode="tree", tree_widths=(3, 2))
     finally:
         await eng.stop()
 
+    # Two independent target-only runs differ only by sampling noise; any
+    # speculative configuration must sit within the same band.
     noise = tv(ref_a, ref_b)
+    assert noise > 0.01, f"noise floor {noise:.4f} is implausibly low"
     for name, dist in (("chain", chain), ("tree", tree)):
         distance = tv(ref_a, dist)
         assert distance < noise * 1.75 + 0.02, (
