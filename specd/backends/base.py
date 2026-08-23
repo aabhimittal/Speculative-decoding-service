@@ -74,6 +74,30 @@ class ModelBackend(ABC):
         position. This is the batched verification pass: γ+1 distributions
         come back from a single call."""
 
+    # -- tree speculation (optional capability) -----------------------------
+    @property
+    def supports_tree(self) -> bool:
+        """True if this backend can evaluate branching candidate trees."""
+        return False
+
+    def draft_dist_at(self, draft: str, seq_id: str, path: list[int],
+                      temperature: float) -> np.ndarray:
+        """Draft distribution at `committed_context + path`, WITHOUT committing
+        `path` to the cache. Tree building walks many sibling branches off the
+        same context, so this must be side-effect free."""
+        raise NotImplementedError
+
+    def target_tree_dists(self, seq_id: str, delta: list[int],
+                          paths: list[list[int]], temperature: float):
+        """Commit `delta` to the target cache, then return
+        `(rows_for_delta, [dist_at(context + path) for path in paths])`.
+
+        A backend with a tree-attention kernel serves every path from one
+        forward using a mask built from the tree's parent vector; without one,
+        evaluating paths separately is correct but loses the batching win.
+        """
+        raise NotImplementedError
+
     # -- cache management ---------------------------------------------------
     @abstractmethod
     def truncate(self, seq_id: str, length: int) -> None:

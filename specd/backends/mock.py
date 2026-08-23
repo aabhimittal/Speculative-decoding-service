@@ -164,6 +164,25 @@ class MockBackend(ModelBackend):
             out[i] = self._dist(kv, 1.0, self.target_seed, temperature)
         return out
 
+    # -- tree speculation ---------------------------------------------------
+    @property
+    def supports_tree(self) -> bool:
+        return True
+
+    def draft_dist_at(self, draft: str, seq_id: str, path: list[int],
+                      temperature: float) -> np.ndarray:
+        d = self._drafts[draft]
+        kv = self._draft_kv.setdefault((seq_id, draft), [])
+        domain = self._seq_meta.get(seq_id, {}).get("domain", "general")
+        return self._dist(kv + path, d.affinity_for(domain), d.seed, temperature)
+
+    def target_tree_dists(self, seq_id: str, delta: list[int],
+                          paths: list[list[int]], temperature: float):
+        rows = self.target_extend(seq_id, delta, temperature) if delta else np.empty((0, VOCAB_SIZE))
+        kv = self._target_kv.setdefault(seq_id, [])
+        dists = [self._dist(kv + p, 1.0, self.target_seed, temperature) for p in paths]
+        return rows, dists
+
     # -- cache management ---------------------------------------------------
     def truncate(self, seq_id: str, length: int) -> None:
         if seq_id in self._target_kv:

@@ -112,10 +112,18 @@ async def test_cancel_waiting_request():
 
 
 async def test_deterministic_with_seed(engine):
+    """Reproducibility holds for a fixed (seed, draft, γ, mode).
+
+    γ must be pinned: the adaptive controller moves it as it learns, and a
+    different γ draws a different number of samples from the RNG, so the token
+    stream legitimately differs. What must NOT change with γ is the
+    *distribution* those tokens come from — see
+    test_output_distribution_invariant_to_speculation_settings.
+    """
     async def run():
         seq = await engine.submit(GenParams(
             prompt="determinism check", max_new_tokens=16,
-            draft="draft-general-2b", seed=1234,
+            draft="draft-general-2b", seed=1234, gamma=4,
         ))
         tokens, _ = await _drain(seq)
         return [t["token_id"] for t in tokens]
